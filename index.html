@@ -946,7 +946,7 @@ function dibujoForma(capa, G) {
   const decisiones = G.decisiones.map((d, i) => {
     const x = G.xs[i], g = el('g', {}, capa), dibujo = el('g', {}, g);
     if (d.recorte) {
-      const [medio, arriba, alto] = d.recorte, zona = el('clipPath', { id: 'recorteForma' + i }, g);
+      const [medio, arriba, alto] = d.recorte, zona = el('clipPath', { id: 'recorteForma' + i }, document.getElementById('simbolos'));
       el('rect', { x: x - medio, y: arriba, width: 2 * medio, height: alto }, zona);
       dibujo.setAttribute('clip-path', `url(#recorteForma${i})`);
     }
@@ -1379,7 +1379,7 @@ function dibujoIncendio(capa, F) {
   /* Escala de color, cámara lenta y puntos de los rótulos: los trae la ficha del vídeo */
   const E = G.escala, gEscala = el('g', {}, svg), { escala_ms: limites, colores, camara_lenta: lentitud } = aire;
   if (limites) {
-    const [x, y, w, h] = E.barra, rampa = el('linearGradient', { id: 'rampaAire' }, gEscala);
+    const [x, y, w, h] = E.barra, rampa = el('linearGradient', { id: 'rampaAire' }, document.getElementById('simbolos'));
     const minimo = limites[0], alcance = limites[limites.length - 1] - minimo;
     colores.forEach((c, i) => el('stop', { offset: (limites[i] - minimo) / alcance, 'stop-color': c }, rampa));
     rotulo(gEscala, E.titulo, `Velocidad del aire; vídeo ${texto(lentitud)} veces más lento`, '', 'end');
@@ -1496,13 +1496,23 @@ function dibujoIncendio(capa, F) {
       const m = v.parentElement, toca = i === n && enPaso(m, p) && !quieto();
       if (i !== n) m.classList.remove('en-marcha');
       v.autoplay = toca;
+      m.classList.remove('bloqueado');
       if (!toca) { v.pause(); return; }
       if (v.loop && !v.paused) return;
       m.classList.remove('acabado');
       m.querySelector('img').src = direccion(MEDIOS[m.dataset.medio].inicio);
       v.currentTime = 0;
-      v.play().catch(() => {});
+      v.play().catch(e => { if (e.name === 'NotAllowedError' && !m.dataset.tocado) m.classList.add('bloqueado'); });
     }));
+  }
+  /* Si el navegador ha bloqueado el vídeo, el primer toque lo arranca, da permiso a los demás y no avanza. */
+  function desbloquea() {
+    const m = slides[cur].querySelector('.medio.bloqueado');
+    if (!m) return false;
+    m.dataset.tocado = '';
+    document.querySelectorAll('.medio video').forEach(v => { if (v.paused) v.load(); });
+    ir(cur, paso);
+    return true;
   }
 
   let cur = 0, paso = 0, cuadro = 0;
@@ -1547,7 +1557,7 @@ function dibujoIncendio(capa, F) {
     else if (modo === 'fin') acaba();
     else anima(cur, paso);
   }
-  function avanza() { if (paso < pasos(cur) - 1) ir(cur, paso + 1); else if (cur < slides.length - 1) ir(cur + 1); }
+  function avanza() { if (desbloquea()) return; if (paso < pasos(cur) - 1) ir(cur, paso + 1); else if (cur < slides.length - 1) ir(cur + 1); }
   function retrocede() { if (paso > 0) ir(cur, paso - 1, 'deshace'); else if (cur > 0) ir(cur - 1, pasos(cur - 1) - 1, 'fin'); }
 
   /* #5 abre la quinta y #5:3 su tercer avance. El paso nunca se escribe en la dirección. */
@@ -1566,10 +1576,6 @@ function dibujoIncendio(capa, F) {
     else if (e.key.toLowerCase() === 'n') cuerpo.classList.toggle('vernotas');
     else if (e.key.toLowerCase() === 'f') document.documentElement.requestFullscreen();
   });
-  /* En bajo consumo Safari exige un toque: el primero da permiso a todos los vídeos parados. */
-  document.documentElement.addEventListener('click', () => {
-    document.querySelectorAll('.medio video').forEach(v => { if (v.paused) v.load(); });
-  }, { capture: true, once: true });
   document.documentElement.addEventListener('click', e => { if (!cuerpo.classList.contains('guion')) (e.clientX < innerWidth * bordeAtras ? retrocede : avanza)(); });
   let toque = 0;
   addEventListener('touchstart', e => { toque = e.touches[0].clientX; }, { passive: true });
