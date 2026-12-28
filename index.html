@@ -1576,6 +1576,13 @@ function dibujoIncendio(capa, F) {
     return direcciones[ruta];
   }
 
+  /* Las fijas se cargan antes de usarse: así, al terminar un vídeo a medias no asoma su imagen inicial. */
+  const cargadas = [];
+  function ensena(m, cual) {
+    const img = m.querySelector('img'), ruta = direccion(MEDIOS[m.dataset.medio][cual]);
+    if (img.getAttribute('src') !== ruta) img.src = ruta;
+  }
+
   /* El vídeo si existe; si no, la imagen fija con un acercamiento lento. Al acabar queda el último fotograma en alta resolución. */
   document.querySelectorAll('.medio').forEach(m => {
     const { video, ...quietas } = MEDIOS[m.dataset.medio], [inicio, fija] = [quietas.inicio, quietas.fija].map(direccion);
@@ -1588,10 +1595,11 @@ function dibujoIncendio(capa, F) {
     const v = document.createElement('video');
     ['playsinline', 'muted'].forEach(a => v.setAttribute(a, ''));
     Object.assign(v, { src: direccion(video), muted: true, playsInline: true, preload: 'auto', loop: 'bucle' in m.dataset });
-    v.addEventListener('playing', () => { m.classList.add('en-marcha'); if (!v.loop) img.src = fija; });
-    v.addEventListener('ended', () => m.classList.add('acabado'));
-    v.addEventListener('error', () => { m.classList.remove('en-marcha'); img.src = fija; });
+    v.addEventListener('playing', () => { if (v.paused) return; m.classList.add('en-marcha'); if (!v.loop) ensena(m, 'fija'); });
+    v.addEventListener('ended', () => { m.classList.add('acabado'); m.classList.remove('en-marcha'); });
+    v.addEventListener('error', () => { m.classList.remove('en-marcha'); ensena(m, 'fija'); });
     m.appendChild(v);
+    cargadas.push(Object.assign(new Image(), { src: fija }));
   });
 
   const enPaso = (e, p) => !e.dataset.en || e.dataset.en.split(' ').includes(String(p));
@@ -1603,8 +1611,8 @@ function dibujoIncendio(capa, F) {
     if (pie) pie.textContent = fuentes[Math.min(p, fuentes.length - 1)].replace(/\{(\w+)\}/g, (_, k) => PIES[k]);
   }
 
-  /* Al volver atrás no se repite la película: queda su último fotograma. */
-  function videos(n, p, vuelve) {
+  /* Al volver atrás o al terminar de golpe no se repite la película: queda su último fotograma. */
+  function videos(n, p, acabados) {
     slides.forEach((s, i) => s.querySelectorAll('.medio video').forEach(v => {
       const m = v.parentElement, toca = i === n && enPaso(m, p) && !quieto();
       if (i !== n) m.classList.remove('en-marcha');
@@ -1612,15 +1620,15 @@ function dibujoIncendio(capa, F) {
       m.classList.remove('bloqueado');
       if (!toca) { v.pause(); return; }
       if (v.loop && !v.paused) return;
-      if (vuelve && !v.loop) {
+      m.classList.remove('acabado');
+      if (acabados && !v.loop) {
         v.autoplay = false;
         v.pause();
         m.classList.remove('en-marcha');
-        m.querySelector('img').src = direccion(MEDIOS[m.dataset.medio].fija);
+        ensena(m, 'fija');
         return;
       }
-      m.classList.remove('acabado');
-      m.querySelector('img').src = direccion(MEDIOS[m.dataset.medio].inicio);
+      ensena(m, 'inicio');
       v.currentTime = 0;
       v.play().catch(e => { if (e.name === 'NotAllowedError' && !m.dataset.tocado) m.classList.add('bloqueado'); });
     }));
@@ -1637,12 +1645,24 @@ function dibujoIncendio(capa, F) {
 
   let cur = 0, paso = 0, cuadro = 0;
 
+  function para() { cancelAnimationFrame(cuadro); cuadro = 0; }
+
+  /* A medias: la escena sigue pintando, o un vídeo sin bucle de este paso se está viendo y no ha terminado. */
+  function aMedias() {
+    if (cuadro) return true;
+    return [...slides[cur].querySelectorAll('.medio.en-marcha')].some(m => {
+      const v = m.querySelector('video');
+      return enPaso(m, paso) && !v.loop && !v.paused && !v.ended && !v.error;
+    });
+  }
+
   function anima(n, p, reves, alAcabar) {
-    cancelAnimationFrame(cuadro);
+    para();
     const e = escena(n), total = dura(n, p), t0 = performance.now();
     if (!e) return;
     if (quieto()) { alAcabar ? alAcabar() : e.pinta(p, total); return; }
     const tic = ahora => {
+      cuadro = 0;
       const s = (ahora - t0) / 1000, t = reves ? total * (1 - s / deshacer) : s;
       e.pinta(p, Math.max(0, Math.min(total, t)));
       if (reves ? t > 0 : t < total) cuadro = requestAnimationFrame(tic);
@@ -1666,7 +1686,7 @@ function dibujoIncendio(capa, F) {
   function ir(n, p = 0, modo = 'entra') {
     cur = Math.max(0, Math.min(slides.length - 1, n));
     paso = Math.max(0, Math.min(pasos(cur) - 1, p));
-    const acaba = () => { cancelAnimationFrame(cuadro); if (escena(cur)) escena(cur).pinta(paso, dura(cur, paso)); };
+    const acaba = () => { para(); if (escena(cur)) escena(cur).pinta(paso, dura(cur, paso)); };
     const nota = slides[cur].querySelectorAll('.notas p')[paso];
     coloca(cur, paso);
     document.getElementById('notasTxt').textContent = nota ? nota.textContent : '';
@@ -1677,7 +1697,19 @@ function dibujoIncendio(capa, F) {
     else if (modo === 'fin') acaba();
     else anima(cur, paso);
   }
-  function avanza() { if (desbloquea()) return; if (paso < pasos(cur) - 1) ir(cur, paso + 1); else if (cur < slides.length - 1) ir(cur + 1); }
+  /* Termina lo que esté a medias y dice si se ha notado: en la pausa final de una escena ya no cambia nada. */
+  function termina() {
+    if (!aMedias()) return false;
+    const antes = slides[cur].outerHTML;
+    ir(cur, paso, 'fin');
+    return slides[cur].outerHTML !== antes;
+  }
+  /* Con algo a medias, la primera pulsación lo termina y la siguiente avanza. */
+  function avanza() {
+    if (desbloquea() || termina()) return;
+    if (paso < pasos(cur) - 1) ir(cur, paso + 1);
+    else if (cur < slides.length - 1) ir(cur + 1);
+  }
   function retrocede() { if (paso > 0) ir(cur, paso - 1, 'deshace'); else if (cur > 0) ir(cur - 1, pasos(cur - 1) - 1, 'fin'); }
 
   /* #5 abre la quinta y #5:3 su tercer avance. El paso nunca se escribe en la dirección. */
@@ -1729,9 +1761,9 @@ function dibujoIncendio(capa, F) {
   if (parametros.has('notas')) cuerpo.classList.add('vernotas');
   if (parametros.has('guion')) document.fonts.ready.then(guion);
   window.deck = {
-    estados, ir, avanza, retrocede, paginas, dura, donde: () => ({ cur, paso }),
+    estados, ir, avanza, retrocede, paginas, dura, aMedias, donde: () => ({ cur, paso }),
     texto: () => copias().map(({ n, p, nodo, nota, video, pregunta }) => ({ n, p, nota, video, pregunta, titulo: (nodo.querySelector('h2.ver, h2:not([data-en])') || nodo.querySelector('.lema')).textContent })),
-    fotograma(n, p, t) { cancelAnimationFrame(cuadro); coloca(n, p); if (escena(n)) escena(n).pinta(p, t); }
+    fotograma(n, p, t) { para(); coloca(n, p); if (escena(n)) escena(n).pinta(p, t); }
   };
 })();
 
