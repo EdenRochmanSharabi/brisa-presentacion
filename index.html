@@ -455,7 +455,7 @@ h2{font-size:54px}
 <section class="slide" id="mision" data-fondo="marco" data-fuente="Esquema de la misión. Altura exagerada y viento ilustrativo">
  <header class="titulos"><h2>En los últimos <span data-valor="Techo"></span> metros el viento puede cambiar de golpe, y BRISA vuela ahí para medirlo</h2></header>
  <div class="escena"></div>
- <div class="notas"><p>En los últimos <span data-valor="Techo"></span> metros el viento puede cambiar de golpe, y BRISA vuela ahí para medirlo. Despega de la pista, sube hasta el techo y recorre <span data-valor="LongitudTramo"></span> kilómetros de ida y vuelta a <span data-valor="NivelAlto"></span>, a <span data-valor="NivelMedio"></span> y a <span data-valor="NivelBajo"></span> metros. Lo hace solo, y si falla el motor planea hasta un área elegida antes. El viento que mide es también el que tiene que aguantar, y eso explica el resto del trabajo. ¿Hay ya algo parecido?</p></div>
+ <div class="notas"><p>En los últimos <span data-valor="Techo"></span> metros el viento puede cambiar de golpe, y BRISA vuela ahí para medirlo. Despega de la pista, sube hasta el techo y recorre <span data-valor="LongitudTramo"></span> kilómetros de ida y vuelta a <span data-valor="NivelAlto"></span>, a <span data-valor="NivelMedio"></span> y a <span data-valor="NivelBajo"></span> metros. Lo hace solo, y si falla el motor planea hasta un área elegida antes. El viento que mide es también el que tiene que aguantar. ¿Hay ya algo parecido?</p></div>
 </section>
 
 <section class="slide" id="comparacion" data-fondo="marco" data-fuente="BRISA, calculada. Los otros dos ya vuelan: datos publicados y siluetas esquemáticas propias">
@@ -475,7 +475,7 @@ h2{font-size:54px}
  <div class="escena"></div>
  <div class="notas">
   <p>La sonda va delante y la hélice, detrás, para medir un aire que el propio avión no ha movido.</p>
-  <p data-pelicula="producto">Por dentro lleva <span data-valor="CeldasBateria"></span> celdas de batería, tres pilotos automáticos y un paracaídas. La base cambia sola el cartucho de batería. El paracaídas sale por el lomo, delante de la hélice, y por eso la hélice tiene que pararse antes. Decisiones como esta acaban en un artículo de la especificación, y es lo que viene ahora.</p>
+  <p data-pelicula="producto">Por dentro lleva <span data-valor="CeldasBateria"></span> celdas de batería, tres pilotos automáticos y un paracaídas. El paracaídas sale por el lomo, delante de la hélice, y por eso la hélice tiene que pararse antes. Decisiones como esta acaban en un artículo de la especificación, y es lo que viene ahora.</p>
  </div>
 </section>
 
@@ -516,7 +516,7 @@ h2{font-size:54px}
 <section class="slide" id="rafaga" data-fondo="marco" data-fuente="Anexo B del trabajo. Flexión del ala exagerada">
  <header class="titulos"><h2>La ráfaga que BRISA mide es la que dimensiona su ala: <span data-valor="FactorLimitePositivoOperativa"></span> veces su peso</h2></header>
  <div class="escena"></div>
- <div class="notas"><p>La ráfaga que BRISA mide es la que dimensiona su ala: <span data-valor="FactorLimitePositivoOperativa"></span> veces su peso. Al cruzar una corriente vertical de <span data-valor="RafagaVc"></span> metros por segundo, la carga sube por esta línea; una maniobra se queda en <span data-valor="FactorManiobraPositivo"></span>. Con esa carga y el factor de seguridad salen <span data-valor="CsLargueroCapas"></span> capas de carbono en cada cara de la viga del ala. Es el ejemplo que el trabajo resuelve entero, desde la ráfaga hasta la última capa.</p></div>
+ <div class="notas"><p>La ráfaga que BRISA mide es la que dimensiona su ala: <span data-valor="FactorLimitePositivoOperativa"></span> veces su peso. Al cruzar una corriente vertical de <span data-valor="RafagaVc"></span> metros por segundo, la carga sube por esta línea; una maniobra se queda en <span data-valor="FactorManiobraPositivo"></span>. Con esa carga y el factor de seguridad salen <span data-valor="CsLargueroCapas"></span> capas de carbono en cada cara de la viga del ala. ¿Y está comprobado?</p></div>
 </section>
 
 <section class="slide" id="ensayos" data-pasos="2" data-fuente="Cálculo propio (CFD) a {angulo}° y {velocidad} m/s, sin hélice. Es un contraste, no una prueba|Tablas 5 y 10 del trabajo">
@@ -1351,6 +1351,12 @@ function dibujoIncendio(capa, F) {
   addEventListener('resize', escala);
   escala();
 
+  /* Dentro de un marco aislado no se puede tocar la dirección: se sigue sin ella. */
+  function apunta(ancla) {
+    if (location.hash === ancla) return;
+    try { history.replaceState(null, '', ancla); } catch (e) { console.info('sin dirección propia', e.name); }
+  }
+
   /* modo: «entra» anima el paso, «fin» lo muestra acabado, «deshace» recorre al revés el siguiente. */
   function ir(n, p = 0, modo = 'entra') {
     cur = Math.max(0, Math.min(slides.length - 1, n));
@@ -1360,7 +1366,7 @@ function dibujoIncendio(capa, F) {
     coloca(cur, paso);
     document.getElementById('notasTxt').textContent = nota ? nota.textContent : '';
     document.getElementById('progreso').style.width = `${(cur + 1) / slides.length * 100}%`;
-    if (location.hash !== '#' + (cur + 1)) history.replaceState(null, '', '#' + (cur + 1));
+    apunta('#' + (cur + 1));
     if (modo === 'entra' && paso > 0) {
       cancelAnimationFrame(cuadro);
       if (escena(cur)) escena(cur).pinta(paso, 0);
